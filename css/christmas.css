@@ -1,0 +1,62 @@
+.menu-visual.menu-visual--christmas{padding-top:49px}
+.menu-visual .christmas-catalog img.boton-imagen{
+  border-color:#a8322a;
+  box-shadow:0 0 0 2px #efd180,0 0 0 4px #285344,0 7px 17px #28534429;
+}
+.menu-visual .christmas-label{
+  position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);
+  padding:6px 22px 5px;border:2px solid #eaca74;border-radius:5px;
+  background:linear-gradient(125deg,#a8322a,#76211e);color:#fff9e9;
+  font:950 16px/1.1 system-ui,sans-serif;letter-spacing:.12em;white-space:nowrap;
+  box-shadow:0 3px 0 #285344,0 5px 9px #17141124;
+}
+.christmas-label::before,.christmas-label::after{
+  content:'✦';position:absolute;top:5px;color:#efd180;font-size:13px;
+}
+.christmas-label::before{left:6px}
+.christmas-label::after{right:6px}
+#vista-inicio .carrusel > .carrusel-enlace--christmas > img{object-fit:cover!important}
+.mardant-christmas .japan-banner-img,
+.mardant-christmas header.banner{border-bottom-color:#285344}
+.mardant-holiday-lights{
+  pointer-events:none;position:fixed;top:0;left:0;right:0;height:8px;z-index:35;
+  background:
+    radial-gradient(circle at 12px 4px,#eaca74 0 2px,transparent 3px),
+    radial-gradient(circle at 38px 4px,#a8322a 0 2px,transparent 3px),
+    radial-gradient(circle at 64px 4px,#285344 0 2px,transparent 3px);
+  background-size:78px 8px;
+}
+.mardant-holiday-snow{
+  position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:34;contain:strict;
+}
+.mardant-holiday-snow[hidden],.mardant-snow-toggle[hidden]{display:none!important}
+.holiday-flake{
+  position:absolute;top:-18px;width:4px;height:4px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 2px #43677966;opacity:.72;
+  animation:holiday-fall var(--fall) linear var(--delay) infinite;
+}
+.holiday-flake:nth-child(3n){width:6px;height:6px;opacity:.55}
+.holiday-flake.holiday-flake-star{
+  width:16px;height:16px;background:none;box-shadow:none;color:#fff;font:16px/1 serif;
+  text-shadow:0 1px 2px #43677999;opacity:.75;
+}
+.mardant-holiday-snow[data-paused=true] .holiday-flake{animation-play-state:paused}
+.mardant-snow-toggle{
+  position:fixed;left:12px;bottom:16px;z-index:36;border:1px solid #dcc489;border-radius:20px;
+  padding:9px 12px;background:#171411ed;color:#f3dfb3;font:700 11px/1.2 system-ui,sans-serif;
+  box-shadow:0 3px 10px #17141126;cursor:pointer;
+}
+.mardant-snow-toggle:focus-visible{outline:3px solid #a8322a;outline-offset:3px}
+@keyframes holiday-fall{
+  from{transform:translate3d(0,-18px,0)}
+  to{transform:translate3d(var(--drift),calc(100vh + 40px),0)}
+}
+@media(max-width:680px){
+  .menu-visual.menu-visual--christmas{padding-top:45px}
+  .menu-visual .christmas-label{font-size:14px}
+  .holiday-flake:nth-child(n+9){display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .mardant-holiday-snow,.mardant-snow-toggle{display:none!important}
+  .holiday-flake{animation:none}
+}

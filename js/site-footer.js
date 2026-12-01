@@ -1,3 +1,5 @@
+import './christmas-theme.js?v=1';
+
 const FOOTER_STYLE_ID = 'mardant-footer-style';
 
 function injectFooterStyles() {
