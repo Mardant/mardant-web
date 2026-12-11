@@ -27,6 +27,7 @@
 
   <script type="module">
     import { actualizarCarritoUI } from '../js/carrito-utils.js?v=2';
+    import { fetchJSON } from '../js/api-client.js?v=7';
     import { whatsappLink } from '../js/config.js';
 
     const contenedor = document.getElementById('lista-carrito');
@@ -94,7 +95,44 @@
       }
     });
 
-    document.getElementById('finalizar-compra').addEventListener('click', (e) => {
+
+    async function validarDisponibilidad(groups) {
+      const items = [...groups.values()];
+      if (items.some(item => !/^\d+$/.test(String(item.id ?? '').trim()))) {
+        throw new Error('Retira los productos antiguos sin código y agrégalos de nuevo desde el catálogo.');
+      }
+      for (let offset = 0; offset < items.length; offset += 8) {
+        const batch = items.slice(offset, offset + 8);
+        const unavailable = await Promise.all(batch.map(async (item) => {
+          let data;
+          try {
+            data = await fetchJSON('producto', {
+              params: { id: String(item.id).trim() },
+              fetchOptions: { cache: 'no-store' },
+              retries: 0,
+              timeoutMs: 8000
+            });
+          } catch (error) {
+            if (error.status === 404) return item.nombre + ' ya no está disponible';
+            throw new Error('No se pudo comprobar el stock. Intenta de nuevo en unos segundos.');
+          }
+          const product = data?.producto;
+          if (!product || data.ok === false) return item.nombre + ' ya no está disponible';
+          const state = String(product.estado || '').toUpperCase();
+          const quantity = state.includes('AGOTADO') || state.includes('SIN STOCK') ? 0 : Number(product.stock);
+          if (!Number.isInteger(quantity)) throw new Error('No se pudo comprobar el stock de ' + item.nombre + '.');
+          return quantity < item.qty ? item.nombre + ' · ' + quantity + ' disponible(s)' : null;
+        }));
+        const conflicts = unavailable.filter(Boolean);
+        if (conflicts.length) throw new Error('Actualiza tu carrito: ' + conflicts.join('; ') + '.');
+      }
+    }
+
+    const finalizar = document.getElementById('finalizar-compra');
+    const avisoStock = document.createElement('p');
+    avisoStock.setAttribute('role', 'status');
+    finalizar.insertAdjacentElement('afterend', avisoStock);
+    finalizar.addEventListener('click', async (e) => {
       e.preventDefault();
 
       const cart = JSON.parse(localStorage.getItem('carritoMardant') || '[]');
@@ -110,6 +148,24 @@
         const g = groups.get(key) || { ...item, qty: 0 };
         g.qty += 1;
         groups.set(key, g);
+      }
+
+
+      if (finalizar.getAttribute('aria-busy') === 'true') return;
+      finalizar.setAttribute('aria-busy', 'true');
+      avisoStock.textContent = 'Comprobando disponibilidad…';
+      try {
+        await validarDisponibilidad(groups);
+        if (JSON.stringify(cart) !== JSON.stringify(JSON.parse(localStorage.getItem('carritoMardant') || '[]'))) {
+          avisoStock.textContent = 'Tu carrito cambió. Revisa los productos y vuelve a intentarlo.';
+          return;
+        }
+        avisoStock.textContent = '';
+      } catch (error) {
+        avisoStock.textContent = error.message;
+        return;
+      } finally {
+        finalizar.removeAttribute('aria-busy');
       }
 
       const origin = location.origin;
@@ -160,7 +216,7 @@
         value: total,
         items: trackingItems
       });
-      window.open(wa, '_blank', 'noopener,noreferrer');
+      location.assign(wa);
     });
 
     renderCarrito();
