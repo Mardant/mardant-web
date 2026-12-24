@@ -78,6 +78,51 @@
     }
     .cta-preventa::before,.cta-preventa::after{ content:none !important; }
 
+    .preventa-search{
+      max-width:740px;
+      box-sizing:border-box;
+      margin:0 auto 24px;
+      padding:0 16px;
+      color:#171411;
+    }
+    .preventa-search label{
+      display:block;
+      margin-bottom:6px;
+      font-weight:800;
+    }
+    .preventa-search-controls{
+      display:flex;
+      gap:8px;
+    }
+    .preventa-search input,.preventa-search button{
+      min-height:44px;
+      border:1px solid #b99d78;
+      border-radius:10px;
+      padding:8px 12px;
+      background:#fffaf3;
+      color:inherit;
+      font:inherit;
+    }
+    .preventa-search input{
+      flex:1;
+      min-width:0;
+      font-size:16px;
+    }
+    .preventa-search input::-webkit-search-cancel-button{ display:none; }
+    .preventa-search button{ font-weight:800; cursor:pointer; }
+    .preventa-search button:disabled{ opacity:.55; cursor:default; }
+    .preventa-search :is(input,button):focus-visible{
+      outline:2px solid #a8322a;
+      outline-offset:2px;
+    }
+    .preventa-search-status{
+      margin:8px 0 0;
+      color:#625245;
+      font-size:14px;
+    }
+    .preventa-search-status:empty{ margin:0; }
+    .preventa-feedback{ grid-column:1 / -1; text-align:center; }
+
     /* Grid propio de preventa (estable y centrado) */
     .grid-preventa{
       display:grid;
@@ -222,6 +267,17 @@
     </a>
   </div>
 
+  <form id="preventa-search" class="preventa-search" role="search" aria-label="Preventas">
+    <label for="preventa-query">Buscar en preventas</label>
+    <div class="preventa-search-controls">
+      <input id="preventa-query" name="buscar" type="search" maxlength="120"
+             placeholder="Ej. Miku, Toy Story, Noodle Stopper…" autocomplete="off"
+             aria-controls="contenedor">
+      <button id="preventa-clear" type="button" disabled>Limpiar</button>
+    </div>
+    <p id="preventa-search-status" class="preventa-search-status" role="status"></p>
+  </form>
+
   <!-- Contenedor de productos -->
   <div id="contenedor" class="grid-preventa">
     <p style="text-align:center;width:100%;">Cargando productos…</p>
@@ -241,7 +297,7 @@
   </div>
 
   <!-- Lógica de la página -->
-  <script type="module" src="../js/preventa.js?v=13-reservado"></script>
+  <script type="module" src="../js/preventa.js?v=14"></script>
 
   <!-- Lightbox: abrir al tocar cualquier imagen -->
   <script>

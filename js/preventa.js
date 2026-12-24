@@ -6,9 +6,11 @@ import { buildShareUrl, shareIcon, shareVisualItem } from './social-actions.js?v
 import { pageFromUrl, renderCatalogPagination, updateCatalogUrl } from './pagination-utils.js?v=2';
 
 const ITEMS_PER_PAGE = 21;
+const MAX_SEARCH_LENGTH = 120;
 let paginaActual = pageFromUrl();
 let totalPaginas = 1;
-let preventasGlobal = [];
+let busquedaActual = searchFromUrl();
+let searchTimer;
 let preventasRequestController = null;
 let preventasRequestId = 0;
 
@@ -20,9 +22,44 @@ const escapeHtml = (t) =>
     : t;
 
 document.addEventListener('DOMContentLoaded', () => {
+  const searchInput = $('#preventa-query');
+  const clearButton = $('#preventa-clear');
+  searchInput.value = busquedaActual;
+  clearButton.disabled = !searchInput.value;
+
+  const applySearch = () => {
+    clearTimeout(searchTimer);
+    const nextSearch = searchInput.value.trim();
+    if (nextSearch === busquedaActual) return;
+    const urlMode = !nextSearch || !busquedaActual || paginaActual > 1 ? 'push' : 'replace';
+    busquedaActual = nextSearch;
+    paginaActual = 1;
+    loadPreventasPage({ urlMode });
+  };
+
+  searchInput.addEventListener('input', () => {
+    clearButton.disabled = !searchInput.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applySearch, 200);
+  });
+  $('#preventa-search').addEventListener('submit', event => {
+    event.preventDefault();
+    applySearch();
+  });
+  clearButton.addEventListener('click', () => {
+    searchInput.value = '';
+    searchInput.focus();
+    clearButton.disabled = true;
+    applySearch();
+  });
+
   loadPreventasPage();
 
   window.addEventListener('popstate', () => {
+    clearTimeout(searchTimer);
+    busquedaActual = searchFromUrl();
+    searchInput.value = busquedaActual;
+    clearButton.disabled = !searchInput.value;
     paginaActual = pageFromUrl();
     loadPreventasPage();
   });
@@ -51,16 +88,39 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+function searchFromUrl() {
+  return (new URLSearchParams(location.search).get('buscar') || '').trim().slice(0, MAX_SEARCH_LENGTH);
+}
+
+function normalizeSearch(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function esPreventa(producto) {
+  return String(producto?.estado || '').toUpperCase().includes('PREVENTA');
+}
+
 async function loadPreventasPage({ urlMode = 'replace' } = {}) {
   const requestId = ++preventasRequestId;
   preventasRequestController?.abort();
   const controller = new AbortController();
   preventasRequestController = controller;
   const requestedPage = paginaActual;
+  const requestedSearch = busquedaActual;
   const requestedParams = { page: requestedPage, page_size: ITEMS_PER_PAGE };
-  updateCatalogUrl({ pagina: paginaActual }, urlMode);
+  updateCatalogUrl({ buscar: requestedSearch, pagina: requestedPage }, urlMode);
   $('#contenedor')?.setAttribute('aria-busy', 'true');
+  $('#preventa-search-status').textContent = requestedSearch ? 'Buscando preventas…' : '';
   try {
+    if (requestedSearch) {
+      await loadPreventasComplete({ requestId, controller, requestedPage, requestedSearch });
+      return;
+    }
     const data = await cachedFetchJSON('preventasPage', {
       ttl: API_CACHE_TTL.PREVENTAS,
       cacheId: 'preventas-page-v6',
@@ -79,10 +139,9 @@ async function loadPreventasPage({ urlMode = 'replace' } = {}) {
       throw new Error('preventas_page_response_mismatch');
     }
 
-    preventasGlobal = data.productos;
     totalPaginas = responseTotalPages;
     paginaActual = responsePage;
-    render(preventasGlobal);
+    render(data.productos);
     renderPagination();
     updateCatalogUrl({ pagina: paginaActual }, 'replace');
 
@@ -98,36 +157,46 @@ async function loadPreventasPage({ urlMode = 'replace' } = {}) {
     }).catch(() => {});
   } catch (error) {
     if (requestId !== preventasRequestId || controller.signal.aborted || error?.name === 'AbortError') return;
-    await loadPreventasFallback(error, { requestId, controller, requestedPage });
+    if (requestedSearch) {
+      showErr(error);
+      return;
+    }
+    try {
+      await loadPreventasComplete({ requestId, controller, requestedPage });
+    } catch (fallbackError) {
+      if (requestId === preventasRequestId && !controller.signal.aborted) showErr(fallbackError);
+    }
   } finally {
     if (requestId === preventasRequestId) $('#contenedor')?.removeAttribute('aria-busy');
   }
 }
 
-async function loadPreventasFallback(serverError, { requestId, controller, requestedPage } = {}) {
-  try {
-    const data = await cachedFetchJSON('preventas', {
-      ttl: API_CACHE_TTL.PREVENTAS,
-      cacheId: 'preventas-full-v6',
-      staleWhileRevalidate: true,
-      retries: 0,
-      timeoutMs: 12000
-    });
-    if (requestId !== preventasRequestId || controller?.signal.aborted) return;
-    if (!Array.isArray(data)) throw new Error('preventas_unavailable');
+async function loadPreventasComplete({ requestId, controller, requestedPage, requestedSearch = '' }) {
+  const data = await cachedFetchJSON('preventas', {
+    ttl: API_CACHE_TTL.PREVENTAS,
+    cacheId: 'preventas-full-v6',
+    retries: 0,
+    timeoutMs: 12000,
+    signal: controller.signal
+  });
+  if (requestId !== preventasRequestId || controller.signal.aborted) return;
+  if (!Array.isArray(data)) throw new Error('preventas_unavailable');
 
-    preventasGlobal = data.filter(item => String(item?.estado || '').toUpperCase().includes('PREVENTA'));
-    totalPaginas = Math.max(1, Math.ceil(preventasGlobal.length / ITEMS_PER_PAGE));
-    paginaActual = Math.min(requestedPage || 1, totalPaginas);
-    const start = (paginaActual - 1) * ITEMS_PER_PAGE;
-    render(preventasGlobal.slice(start, start + ITEMS_PER_PAGE));
-    renderPagination();
-    updateCatalogUrl({ pagina: paginaActual }, 'replace');
-    console.warn('Endpoint paginado no disponible; usando preventas compatibles:', serverError);
-  } catch (error) {
-    if (requestId !== preventasRequestId || controller?.signal.aborted || error?.name === 'AbortError') return;
-    showErr(error);
+  let matches = data.filter(esPreventa);
+  if (requestedSearch) {
+    const terms = normalizeSearch(requestedSearch).split(' ').filter(Boolean);
+    matches = matches.filter(producto => {
+      const text = normalizeSearch([producto.nombre, producto.categoria, producto.subcategoria].join(' '));
+      return terms.length > 0 && terms.every(term => text.includes(term));
+    });
+    $('#preventa-search-status').textContent = matches.length === 1 ? '1 resultado' : `${matches.length} resultados`;
   }
+  totalPaginas = Math.max(1, Math.ceil(matches.length / ITEMS_PER_PAGE));
+  paginaActual = Math.min(requestedPage, totalPaginas);
+  const start = (paginaActual - 1) * ITEMS_PER_PAGE;
+  updateCatalogUrl({ pagina: paginaActual }, 'replace');
+  render(matches.slice(start, start + ITEMS_PER_PAGE));
+  renderPagination();
 }
 
 function renderPagination() {
@@ -148,12 +217,15 @@ function render(lista = []) {
   const cont = $('#contenedor');
   cont.innerHTML = '';
 
-  const clean = (s) => (s || '').toUpperCase().replace(/\u00A0/g,' ').trim();
-  const preventas = lista.filter(p => clean(p.estado).includes('PREVENTA'));
+  const preventas = lista.filter(esPreventa);
 
   if (!preventas.length) {
-    cont.innerHTML = '<p>No hay productos en preventa en este momento.</p>';
-    $('#paginacion').innerHTML = '';
+    const empty = document.createElement('p');
+    empty.className = 'preventa-feedback';
+    empty.textContent = busquedaActual
+      ? 'No encontramos preventas con esa búsqueda. Prueba otro nombre, personaje o serie.'
+      : 'No hay productos en preventa en este momento.';
+    cont.appendChild(empty);
     return;
   }
   preventas.forEach(p => cont.appendChild(card(p)));
@@ -248,7 +320,8 @@ function card(p) {
 
 
 function showErr(e){
-  $('#contenedor').innerHTML = '<p style="color:red;">Error al cargar productos.</p>';
+  $('#preventa-search-status').textContent = '';
+  $('#contenedor').innerHTML = '<p class="preventa-feedback">No pudimos cargar las preventas. Intenta recargar la página.</p>';
   $('#paginacion').innerHTML = '';
   console.error('Error API preventas:', e);
 }
