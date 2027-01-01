@@ -99,4 +99,18 @@ function startChristmasWhenReady() {
   }
 }
 
-startChristmasWhenReady();
+const NEW_YEAR_START = Date.parse('2026-12-31T23:59:00-05:00');
+
+function switchToNewYearWhenReady() {
+  const remaining = NEW_YEAR_START - Date.now();
+  if (remaining > 0) {
+    setTimeout(switchToNewYearWhenReady, Math.min(remaining, 2147483647));
+    return;
+  }
+  import('./new-year-2027.js?v=1').catch(error => {
+    console.error('Error al cargar la decoración de Año Nuevo:', error);
+  });
+}
+
+if (Date.now() < NEW_YEAR_START) startChristmasWhenReady();
+switchToNewYearWhenReady();
